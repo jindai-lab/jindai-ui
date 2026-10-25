@@ -453,6 +453,7 @@
     "import_pause_hint": "Pause",
     "import_resume_hint": "Resume",
     "import_status_error": "Cannot read import status (backend down)",
-    "import_files_failed": "Failed this round"
+    "import_files_failed": "Failed this round",
+    "import_embed_queued": "Embed queue"
   }
 }

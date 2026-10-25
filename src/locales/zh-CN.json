@@ -453,6 +453,7 @@
     "import_pause_hint": "暂停导入",
     "import_resume_hint": "恢复导入",
     "import_status_error": "无法读取导入状态（后端不可用）",
-    "import_files_failed": "本轮失败"
+    "import_files_failed": "本轮失败",
+    "import_embed_queued": "等待嵌入"
   }
 }

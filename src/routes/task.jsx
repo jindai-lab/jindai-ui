@@ -122,25 +122,32 @@ const ImportStatusCard = () => {
             </Col>
           </Row>
           <Row style={{ marginTop: 8 }} gutter={16}>
-            <Col span={8}>
+            <Col span={6}>
               <Statistic
                 title={t("import_files_done")}
                 value={eng?.files ?? "-"}
                 styles={{ value: { color: "#52c41a" } }}
               />
             </Col>
-            <Col span={8}>
+            <Col span={6}>
               <Statistic
                 title={t("import_files_failed")}
                 value={eng?.failed ?? "-"}
                 styles={{ value: { color: "#f5222d" } }}
               />
             </Col>
-            <Col span={8}>
+            <Col span={6}>
               <Statistic
                 title={t("import_paragraphs_saved")}
                 value={eng?.saved ?? "-"}
                 styles={{ value: { color: "#1890ff" } }}
+              />
+            </Col>
+            <Col span={6}>
+              <Statistic
+                title={t("import_embed_queued")}
+                value={st?.embed_queued ?? "-"}
+                prefix={<SyncOutlined />}
               />
             </Col>
           </Row>
@@ -335,7 +342,6 @@ const TaskDboList = () => {
 export default function TaskPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [embeddingsStats, setEmbeddingsStats] = useState({});
   const [taskTypes, setTaskTypes] = useState({});
   const [activeTaskType, setActiveTaskType] = useState('');
   const [activeTaskParams, setActiveTaskParams] = useState({});
@@ -345,10 +351,6 @@ export default function TaskPage() {
   const refreshEmbeddingsCount = async () => {
     const tasks = await apiClient.workerRegisteredTasks();
     setTaskTypes(tasks);
-    const res = await apiClient.embeddingStats();
-    if (res) {
-      setEmbeddingsStats(res);
-    }
   };
 
   useEffect(() => {
@@ -476,7 +478,6 @@ export default function TaskPage() {
       </Card>
       <ImportStatusCard />
       <Card title={t("maintenance_tasks")} style={{ background: "var(--panel-bg)", color: "var(--text)", borderColor: "var(--border)", marginBottom: 16 }}>
-        <Row>{t("embeddings_info", { finished: embeddingsStats.finished, queued: embeddingsStats.queued })}</Row>
         <Form>
           <Form.Item label={t("task_type")}>
             <Select style={{ width: 200 }} options={Object.keys(taskTypes).filter(name => name != 'custom').map(name => {
