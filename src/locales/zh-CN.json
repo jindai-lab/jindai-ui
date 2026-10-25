@@ -441,10 +441,10 @@
     "import_running": "导入中",
     "import_idle": "空闲",
     "import_external": "外部导入占用",
-    "import_pending": "待导入文件",
-    "import_round": "本轮序号",
+    "import_pending": "待导入（全库）",
+    "import_round": "本轮清单进度",
     "import_crash_streak": "连续崩溃",
-    "import_files_done": "已处理文件",
+    "import_files_done": "本轮已处理",
     "import_paragraphs_saved": "本轮入库段落",
     "import_inflight": "正在导入",
     "import_last_exit": "上轮结果",
@@ -452,6 +452,7 @@
     "import_defer_active": "存在暂缓清单（import_defer.txt），部分文件已让路",
     "import_pause_hint": "暂停拉新轮",
     "import_resume_hint": "恢复",
-    "import_status_error": "无法读取导入状态（后端不可用）"
+    "import_status_error": "无法读取导入状态（后端不可用）",
+    "import_files_failed": "本轮失败"
   }
 }

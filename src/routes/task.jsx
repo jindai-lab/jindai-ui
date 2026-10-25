@@ -102,7 +102,11 @@ const ImportStatusCard = () => {
             </Col>
             <Col span={6}>
               <Card variant="soft" color="success">
-                <Statistic title={t("import_round")} value={sup.round ?? 0} prefix={<PlayCircleOutlined />} />
+                <Statistic
+                  title={`${t("import_round")} #${sup.round ?? 0}`}
+                  value={eng ? `${eng.files ?? 0} / ${eng.total ?? "-"}` : "-"}
+                  prefix={<PlayCircleOutlined />}
+                />
               </Card>
             </Col>
             <Col span={6}>
@@ -112,10 +116,13 @@ const ImportStatusCard = () => {
             </Col>
           </Row>
           <Row style={{ marginTop: 8 }} gutter={16}>
-            <Col span={12}>
-              <Statistic title={t("import_files_done")} value={eng?.files ?? "-"} suffix={`/ ${eng?.total ?? "-"}`} />
+            <Col span={8}>
+              <Statistic title={t("import_files_done")} value={eng?.files ?? "-"} />
             </Col>
-            <Col span={12}>
+            <Col span={8}>
+              <Statistic title={t("import_files_failed")} value={eng?.failed ?? "-"} />
+            </Col>
+            <Col span={8}>
               <Statistic title={t("import_paragraphs_saved")} value={eng?.saved ?? "-"} />
             </Col>
           </Row>
