@@ -1,5 +1,5 @@
 import { CodeOutlined, CopyOutlined, DashboardOutlined, DownloadOutlined, EditOutlined, EyeOutlined, FilePdfOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, SyncOutlined, UnorderedListOutlined, UploadOutlined } from "@ant-design/icons";
-import { Button, Card, Divider, Dropdown, Form, Grid, Input, message, Modal, Pagination, Select, Space, Table, Tag, Typography, Upload } from "antd";
+import { Avatar, Button, Card, Divider, Dropdown, Form, Grid, Input, List, message, Modal, Pagination, Select, Space, Table, Tag, Typography, Upload } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,6 +37,11 @@ export default function BibliothekPage() {
   const [uploading, setUploading] = useState(false);
   const [pathPreview, setPathPreview] = useState('');
   const [uploadForm] = Form.useForm();
+  // OpenLibrary lookup inside the PDF-upload form: search by the (file-name
+  // autofilled) title, pick a match, and fill the bibliographic fields.
+  const [olResults, setOlResults] = useState([]);
+  const [olLoading, setOlLoading] = useState(false);
+  const [showOlModal, setShowOlModal] = useState(false);
   const fileInputRef = useRef(null);
   const [dragPdfOver, setDragPdfOver] = useState(false);
   const dragCounterRef = useRef(0);
@@ -351,6 +356,12 @@ export default function BibliothekPage() {
       (values.authors || []).forEach((a) => fd.append('authors', a));
       if (values.title) fd.append('title', values.title);
       fd.append('item_type', values.item_type || 'book');
+      // Optional bibliographic fields (typically filled via the OpenLibrary
+      // lookup below); empty ones are simply omitted.
+      ['publisher', 'place', 'date', 'isbn', 'url', 'language', 'series'].forEach((k) => {
+        const v = (values[k] ?? '').toString().trim();
+        if (v) fd.append(k, v);
+      });
       const data = await apiClient.uploadBibliographyPdf(fd);
       if (data?.success) {
         message.success(data.message || t("pdf_uploaded"));
@@ -366,6 +377,62 @@ export default function BibliothekPage() {
     } finally {
       setUploading(false);
     }
+  };
+
+  // ===== OpenLibrary lookup in the upload-PDF form =====
+  // Query = current title field value (auto-filled from the file name), and
+  // picking a result fills the bibliographic fields of the upload form.
+  const OL_LANGUAGE_MAP = {
+    chi: 'zh', zho: 'zh', eng: 'en', jpn: 'ja', ger: 'de', fre: 'fr',
+    ita: 'it', spa: 'es', rus: 'ru', kor: 'ko', lat: 'la',
+    dut: 'nl', por: 'pt', ara: 'ar',
+  };
+
+  const handleOpenLibrarySearch = async () => {
+    const q = (uploadForm.getFieldValue('title') || '').trim();
+    if (!q) {
+      message.warning(t("please_enter_title_first"));
+      return;
+    }
+    setOlLoading(true);
+    try {
+      const resp = await apiClient.searchOpenLibrary(q, 10);
+      if (resp?.success) {
+        setOlResults(resp.results || []);
+        setShowOlModal(true);
+        if (!(resp.results || []).length) {
+          message.info(t("openlibrary_no_results"));
+        }
+      } else {
+        message.error(resp?.message || t("openlibrary_search_failed"));
+      }
+    } catch (e) {
+      message.error(t("openlibrary_search_failed") + ": " + e);
+    } finally {
+      setOlLoading(false);
+    }
+  };
+
+  // Fill the upload form from a picked OpenLibrary record.  Only fields the
+  // user has not filled by hand are overwritten, so a lookup never clobbers
+  // deliberate edits made before clicking.
+  const applyOpenLibraryResult = (rec) => {
+    const current = uploadForm.getFieldsValue();
+    const pick = (key, value) =>
+      (current[key] || (value !== undefined && value !== null ? value : '')) || '';
+    const values = {
+      title: pick('title', [rec.title, rec.subtitle].filter(Boolean).join(': ')),
+      authors: (current.authors?.length ? current.authors : rec.authors) || [],
+      publisher: pick('publisher', (rec.publishers || [])[0]),
+      place: pick('place', (rec.publish_places || [])[0]),
+      date: pick('date', rec.year ? String(rec.year) : ''),
+      isbn: pick('isbn', rec.isbn13 || rec.isbn),
+      url: pick('url', rec.ol_url),
+      language: pick('language', OL_LANGUAGE_MAP[rec.language] || rec.language),
+    };
+    uploadForm.setFieldsValue(values);
+    setShowOlModal(false);
+    message.success(t("openlibrary_record_filled"));
   };
 
   const openUploadPdfModal = () => {
@@ -917,9 +984,72 @@ export default function BibliothekPage() {
           <Form.Item
             name="title"
             label={t("title")}
-            extra={t("title_autofill_from_filename")}
+            extra={
+              <Space size="small" wrap>
+                <Button
+                  size="small"
+                  icon={<SearchOutlined />}
+                  loading={olLoading}
+                  onClick={handleOpenLibrarySearch}
+                >
+                  {t("openlibrary_search")}
+                </Button>
+                <span>{t("openlibrary_search_hint")}</span>
+              </Space>
+            }
           >
             <Input placeholder={t("title_autofill_from_filename")} />
+          </Form.Item>
+          <Form.Item
+            name="publisher"
+            label={t("publisher")}
+          >
+            <Input placeholder={t("openlibrary_fill_hint")} />
+          </Form.Item>
+          <Space size="small" style={{ display: "flex" }}>
+            <Form.Item
+              name="place"
+              label={t("place")}
+              style={{ flex: 1 }}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item
+              name="date"
+              label={t("date")}
+              style={{ flex: 1 }}
+              extra={t("openlibrary_date_hint")}
+            >
+              <Input placeholder="1996" />
+            </Form.Item>
+          </Space>
+          <Space size="small" style={{ display: "flex" }}>
+            <Form.Item
+              name="isbn"
+              label={t("isbn")}
+              style={{ flex: 1 }}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item
+              name="language"
+              label={t("language")}
+              style={{ flex: 1 }}
+            >
+              <Input placeholder={t("e_g_en")} />
+            </Form.Item>
+          </Space>
+          <Form.Item
+            name="url"
+            label={t("url")}
+          >
+            <Input placeholder={t("e_g_https_example_com")} />
+          </Form.Item>
+          <Form.Item
+            name="series"
+            label={t("series")}
+          >
+            <Input />
           </Form.Item>
           <Form.Item
             name="item_type"
@@ -936,6 +1066,66 @@ export default function BibliothekPage() {
             />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* OpenLibrary result picker (opened from the upload-PDF form) */}
+      <Modal
+        title={t("openlibrary_pick_record")}
+        open={showOlModal}
+        onCancel={() => setShowOlModal(false)}
+        footer={null}
+        width={720}
+      >
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+          {t("openlibrary_pick_hint")}
+        </Typography.Paragraph>
+        <List
+          dataSource={olResults}
+          style={{ maxHeight: "60vh", overflowY: "auto" }}
+          locale={{ emptyText: t("openlibrary_no_results") }}
+          renderItem={(rec) => (
+            <List.Item
+              key={rec.ol_url || rec.title}
+              style={{ cursor: "pointer" }}
+              onClick={() => applyOpenLibraryResult(rec)}
+              actions={[
+                <Button
+                  key="fill"
+                  type="link"
+                  size="small"
+                  onClick={() => applyOpenLibraryResult(rec)}
+                >
+                  {t("openlibrary_fill_fields")}
+                </Button>,
+              ]}
+            >
+              <List.Item.Meta
+                avatar={
+                  rec.cover_url ? (
+                    <Avatar src={rec.cover_url} shape="square" alt="" />
+                  ) : (
+                    <FilePdfOutlined style={{ fontSize: 24 }} />
+                  )
+                }
+                title={
+                  <span>
+                    {rec.title}
+                    {rec.subtitle ? `: ${rec.subtitle}` : ""}
+                    {rec.year ? <Tag style={{ marginLeft: 8 }}>{rec.year}</Tag> : null}
+                  </span>
+                }
+                description={
+                  <span>
+                    {(rec.authors || []).join(" · ")}
+                    {(rec.publishers || []).length ? ` — ${(rec.publishers || [])[0]}` : ""}
+                    {rec.isbn13 || rec.isbn ? ` · ISBN ${rec.isbn13 || rec.isbn}` : ""}
+                    {rec.pages ? ` · ${rec.pages} ${t("pages")}` : ""}
+                  </span>
+                }
+              />
+            </List.Item>
+          )}
+        />
       </Modal>
 
       {/* Paste BibTeX Modal */}
