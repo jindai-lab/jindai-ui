@@ -436,7 +436,7 @@
     "openlibrary_fill_hint": "出版社（可由 OpenLibrary 填充）",
     "openlibrary_date_hint": "出版年，如 1996",
     "please_enter_title_first": "请先填写题名再查询 OpenLibrary",
-    "import_status": "PDF 导入（常驻）",
+    "import_status": "PDF 导入",
     "import_state": "状态",
     "import_running": "导入中",
     "import_idle": "空闲",
@@ -450,8 +450,8 @@
     "import_last_exit": "上轮结果",
     "import_blacklisted": "拉黑",
     "import_defer_active": "存在暂缓清单（import_defer.txt），部分文件已让路",
-    "import_pause_hint": "暂停拉新轮",
-    "import_resume_hint": "恢复",
+    "import_pause_hint": "暂停导入",
+    "import_resume_hint": "恢复导入",
     "import_status_error": "无法读取导入状态（后端不可用）",
     "import_files_failed": "本轮失败"
   }
