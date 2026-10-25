@@ -69,7 +69,6 @@ const ImportStatusCard = () => {
       title={t("import_status")}
       extra={
         <Button
-          size="small"
           onClick={async () => {
             await apiClient.importPause();
             load();
@@ -87,17 +86,23 @@ const ImportStatusCard = () => {
         <>
           <Row gutter={16}>
             <Col span={6}>
-              <Card variant="soft" color={running ? "primary" : "default"}>
+              <Card variant="soft" color="primary">
                 <Statistic
                   title={t("import_state")}
                   value={running ? t("import_running") : (sup.external_importer_holds_lock ? t("import_external") : t("import_idle"))}
-                  prefix={<SyncOutlined spin={running} />}
+                  prefix={<SyncOutlined spin={running} style={{ color: "#1890ff" }} />}
+                  styles={{ value: { color: "#1890ff" } }}
                 />
               </Card>
             </Col>
             <Col span={6}>
               <Card variant="soft" color="warning">
-                <Statistic title={t("import_pending")} value={pend.total ?? "-"} prefix={<ClockCircleOutlined />} />
+                <Statistic
+                  title={t("import_pending")}
+                  value={pend.total ?? "-"}
+                  prefix={<ClockCircleOutlined style={{ color: "#faad14" }} />}
+                  styles={{ value: { color: "#faad14" } }}
+                />
               </Card>
             </Col>
             <Col span={6}>
@@ -105,13 +110,14 @@ const ImportStatusCard = () => {
                 <Statistic
                   title={`${t("import_round")} #${sup.round ?? 0}`}
                   value={eng ? `${eng.files ?? 0} / ${eng.total ?? "-"}` : "-"}
-                  prefix={<PlayCircleOutlined />}
+                  prefix={<PlayCircleOutlined style={{ color: "#52c41a" }} />}
+                  styles={{ value: { color: "#52c41a" } }}
                 />
               </Card>
             </Col>
             <Col span={6}>
-              <Card variant="soft" color={sup.crash_streak > 0 ? "error" : "default"}>
-                <Statistic title={t("import_crash_streak")} value={sup.crash_streak ?? 0} prefix={<CloseCircleOutlined />} />
+              <Card variant="soft" color="error">
+                <Statistic title={t("import_crash_streak")} value={sup.crash_streak ?? 0} prefix={<CloseCircleOutlined style={{ color: "#f5222d" }} />} styles={{ value: { color: "#f5222d" } }} />
               </Card>
             </Col>
           </Row>
