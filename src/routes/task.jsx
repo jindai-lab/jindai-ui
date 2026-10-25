@@ -4,6 +4,7 @@ import {
   CloseCircleOutlined,
   DeleteOutlined,
   EditOutlined,
+  PauseCircleOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   SyncOutlined
@@ -34,6 +35,118 @@ import { useWorkerStats } from "../components/ws-workerstats.jsx";
 import { JobsList } from "../components/jobs-list.jsx";
 import { useTranslation } from "react-i18next";
 
+
+
+// 常驻 PDF 导入 supervisor 状态卡（jindai/import_worker.py 的 /import/ API）
+const ImportStatusCard = () => {
+  const { t } = useTranslation();
+  const [st, setSt] = useState(null);
+  const [err, setErr] = useState(false);
+
+  const load = async () => {
+    try {
+      const data = await apiClient.importStatus();
+      setSt(data);
+      setErr(false);
+    } catch (e) {
+      setErr(true);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    const id = setInterval(load, 10000);
+    return () => clearInterval(id);
+  }, []);
+
+  const sup = st?.supervisor || {};
+  const eng = st?.engine;
+  const pend = st?.pending || {};
+  const running = !!sup.running;
+
+  return (
+    <Card
+      title={t("import_status")}
+      extra={
+        <Button
+          size="small"
+          onClick={async () => {
+            await apiClient.importPause();
+            load();
+          }}
+          icon={<PauseCircleOutlined />}
+        >
+          {running ? t("import_pause_hint") : t("import_resume_hint")}
+        </Button>
+      }
+      style={{ background: "var(--panel-bg)", color: "var(--text)", borderColor: "var(--border)", marginBottom: 16 }}
+    >
+      {err && <Alert type="warning" showIcon message={t("import_status_error")} style={{ marginBottom: 8 }} />}
+      {!st && !err && t("loading")}
+      {st && (
+        <>
+          <Row gutter={16}>
+            <Col span={6}>
+              <Card variant="soft" color={running ? "primary" : "default"}>
+                <Statistic
+                  title={t("import_state")}
+                  value={running ? t("import_running") : (sup.external_importer_holds_lock ? t("import_external") : t("import_idle"))}
+                  prefix={<SyncOutlined spin={running} />}
+                />
+              </Card>
+            </Col>
+            <Col span={6}>
+              <Card variant="soft" color="warning">
+                <Statistic title={t("import_pending")} value={pend.total ?? "-"} prefix={<ClockCircleOutlined />} />
+              </Card>
+            </Col>
+            <Col span={6}>
+              <Card variant="soft" color="success">
+                <Statistic title={t("import_round")} value={sup.round ?? 0} prefix={<PlayCircleOutlined />} />
+              </Card>
+            </Col>
+            <Col span={6}>
+              <Card variant="soft" color={sup.crash_streak > 0 ? "error" : "default"}>
+                <Statistic title={t("import_crash_streak")} value={sup.crash_streak ?? 0} prefix={<CloseCircleOutlined />} />
+              </Card>
+            </Col>
+          </Row>
+          <Row style={{ marginTop: 8 }} gutter={16}>
+            <Col span={12}>
+              <Statistic title={t("import_files_done")} value={eng?.files ?? "-"} suffix={`/ ${eng?.total ?? "-"}`} />
+            </Col>
+            <Col span={12}>
+              <Statistic title={t("import_paragraphs_saved")} value={eng?.saved ?? "-"} />
+            </Col>
+          </Row>
+          {eng?.inflight?.length > 0 && (
+            <div style={{ marginTop: 8, fontSize: 12, opacity: 0.8 }}>
+              {t("import_inflight")}：
+              {eng.inflight.map((f) => (
+                <div key={f} style={{ wordBreak: "break-all" }}>{f}</div>
+              ))}
+            </div>
+          )}
+          {sup.last_exit && (
+            <div style={{ marginTop: 8, fontSize: 12, opacity: 0.7 }}>
+              {t("import_last_exit")}: rc={sup.last_exit.rc}
+              {typeof sup.last_exit.files_processed !== "undefined" &&
+                ` · ${t("import_files_done")} ${sup.last_exit.files_processed}`}
+              {typeof sup.last_exit.blacklisted_now !== "undefined" &&
+                sup.last_exit.blacklisted_now > 0 &&
+                ` · ${t("import_blacklisted")} +${sup.last_exit.blacklisted_now}`}
+            </div>
+          )}
+          {sup.defer_file_exists && (
+            <div style={{ marginTop: 4, fontSize: 12, opacity: 0.7 }}>
+              {t("import_defer_active")}
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+};
 
 // 数据库taskdbo列表展示组件
 const TaskDboList = () => {
@@ -336,6 +449,7 @@ export default function TaskPage() {
           <TaskDboList />
         </Row>
       </Card>
+      <ImportStatusCard />
       <Card title={t("maintenance_tasks")} style={{ background: "var(--panel-bg)", color: "var(--text)", borderColor: "var(--border)", marginBottom: 16 }}>
         <Row>{t("embeddings_info", { finished: embeddingsStats.finished, queued: embeddingsStats.queued })}</Row>
         <Form>

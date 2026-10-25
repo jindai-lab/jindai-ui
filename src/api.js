@@ -230,6 +230,12 @@ export const apiClient = Object.assign(
     async embeddingStats() {
       return await this.makeCall("embeddings/");
     },
+    async importStatus() {
+      return await this.makeCall("import/");
+    },
+    async importPause() {
+      return await this.makeCall("import/pause", null, { method: "POST" });
+    },
     async taskTypes() {
       return await this.makeCall("worker/")
     },
@@ -265,6 +271,11 @@ export const apiClient = Object.assign(
     async uploadBibliographyPdf(formData) {
       const resp = await this.post('bibliography/upload/pdf', formData)
       return resp?.data
+    },
+    async searchOpenLibrary(title, limit = 10) {
+      // Backend proxy for openlibrary.org/search.json (see the
+      // bibliography plugin's _openlibrary_search).
+      return await this.makeCall('bibliography/openlibrary/search', { title, limit }, { method: 'GET' })
     },
     async bibliographyAuthors(q = "", limit = 100) {
       // Distinct-author autocomplete list (Redis-cached server side).
