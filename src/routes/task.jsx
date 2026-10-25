@@ -85,7 +85,7 @@ const ImportStatusCard = () => {
       {st && (
         <>
           <Row gutter={16}>
-            <Col span={6}>
+            <Col span={8}>
               <Card variant="soft" color="primary">
                 <Statistic
                   title={t("import_state")}
@@ -95,7 +95,7 @@ const ImportStatusCard = () => {
                 />
               </Card>
             </Col>
-            <Col span={6}>
+            <Col span={8}>
               <Card variant="soft" color="warning">
                 <Statistic
                   title={t("import_pending")}
@@ -105,7 +105,7 @@ const ImportStatusCard = () => {
                 />
               </Card>
             </Col>
-            <Col span={6}>
+            <Col span={8}>
               <Card variant="soft" color="success">
                 <Statistic
                   title={`${t("import_round")} #${sup.round ?? 0}`}
@@ -113,11 +113,6 @@ const ImportStatusCard = () => {
                   prefix={<PlayCircleOutlined style={{ color: "#52c41a" }} />}
                   styles={{ value: { color: "#52c41a" } }}
                 />
-              </Card>
-            </Col>
-            <Col span={6}>
-              <Card variant="soft" color="error">
-                <Statistic title={t("import_crash_streak")} value={sup.crash_streak ?? 0} prefix={<CloseCircleOutlined style={{ color: "#f5222d" }} />} styles={{ value: { color: "#f5222d" } }} />
               </Card>
             </Col>
           </Row>
