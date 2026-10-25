@@ -117,13 +117,25 @@ const ImportStatusCard = () => {
           </Row>
           <Row style={{ marginTop: 8 }} gutter={16}>
             <Col span={8}>
-              <Statistic title={t("import_files_done")} value={eng?.files ?? "-"} />
+              <Statistic
+                title={t("import_files_done")}
+                value={eng?.files ?? "-"}
+                styles={{ value: { color: "#52c41a" } }}
+              />
             </Col>
             <Col span={8}>
-              <Statistic title={t("import_files_failed")} value={eng?.failed ?? "-"} />
+              <Statistic
+                title={t("import_files_failed")}
+                value={eng?.failed ?? "-"}
+                styles={{ value: { color: "#f5222d" } }}
+              />
             </Col>
             <Col span={8}>
-              <Statistic title={t("import_paragraphs_saved")} value={eng?.saved ?? "-"} />
+              <Statistic
+                title={t("import_paragraphs_saved")}
+                value={eng?.saved ?? "-"}
+                styles={{ value: { color: "#1890ff" } }}
+              />
             </Col>
           </Row>
           {eng?.inflight?.length > 0 && (
