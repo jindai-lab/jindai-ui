@@ -38,7 +38,7 @@ export default function NavSidebar({user, logout}) {
             setShowNavbar(!showNavbar);
           }}
         >
-          <img src="/favicon.ico" width={32} height={32} />
+          <img src="/logo.svg" width={32} height={32} />
           <span className="menu-text">{t("platform_name")}</span>
         </div>
         <nav className="sidebar-menu">

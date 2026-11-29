@@ -1,78 +1,202 @@
-import { Form, Input, InputNumber, Select, DatePicker, Button, Space, Popconfirm, Tag } from "antd";
-import { useEffect } from "react";
+import { Avatar, Button, DatePicker, Form, Input, InputNumber, List, message, Modal, Popconfirm, Select, Space, Tag, Typography } from "antd";
+import { DeleteOutlined, FilePdfOutlined, SearchOutlined } from "@ant-design/icons";
+import { useEffect, useState } from "react";
 import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
-import { DeleteOutlined } from "@ant-design/icons";
+import { apiClient } from "../api";
 import { getItemTypeOptions } from "./item-types";
 import AuthorsSelect from "./authors-select";
 import FileSourceSelector from "./filesource-selector";
 
 const { TextArea } = Input;
 
-export default function BibItemEditForm({ item, onSubmit, onCancel, onDelete }) {
+// OpenLibrary MARC/ISO language codes -> ISO 639-1 codes stored in the DB.
+const OL_LANGUAGE_MAP = {
+  chi: 'zh', zho: 'zh', eng: 'en', jpn: 'ja', ger: 'de', fre: 'fr',
+  ita: 'it', spa: 'es', rus: 'ru', kor: 'ko', lat: 'la',
+  dut: 'nl', por: 'pt', ara: 'ar',
+};
+
+/**
+ * Shared bibliographic form used by BOTH the "edit item" modal and the
+ * "upload PDF" modal, so the two dialogs expose exactly the same fields and
+ * write the same values to the database.
+ *
+ * Upload mode:
+ *   <BibItemEditForm form={uploadForm} item={null} topContent={<file picker/>}
+ *                    showFileAttachments={false} requireAuthors
+ *                    submitText={t("upload")} onSubmit={handleUploadPdf} />
+ *
+ * Edit mode:
+ *   <BibItemEditForm item={item} onSubmit={handleUpdate} ... />
+ */
+export default function BibItemEditForm({
+  item,
+  form: formProp,
+  onSubmit,
+  onCancel,
+  onDelete,
+  topContent,
+  authorsExtra,
+  submitText,
+  submitLoading = false,
+  showFileAttachments = true,
+  requireAuthors = false,
+  maxHeight = '70vh',
+}) {
   const { t } = useTranslation();
-  const [form] = Form.useForm();
+  // Keep an internal form for edit/create mode, but allow the upload modal to
+  // pass its own instance (it also watches file/authors for previews).
+  const [internalForm] = Form.useForm();
+  const form = formProp || internalForm;
+
+  // OpenLibrary lookup (available in both modes, at the title field).
+  const [olResults, setOlResults] = useState([]);
+  const [olLoading, setOlLoading] = useState(false);
+  const [showOlModal, setShowOlModal] = useState(false);
 
   useEffect(() => {
-    if (item) {
-      form.setFieldsValue({
-        item_type: item.item_type,
-        title: item.title,
-        authors: item.authors,
-        abstract_note: item.abstract_note,
-        publication: item.publication,
-        date: item.date ? dayjs(item.date) : null,
-        volume: item.volume,
-        issue: item.issue,
-        pages: item.pages,
-        doi: item.doi,
-        url: item.url,
-        isbn: item.isbn,
-        issn: item.issn,
-        archive: item.archive,
-        archive_location: item.archive_location,
-        library_catalog: item.library_catalog,
-        call_number: item.call_number,
-        language: item.language,
-        short_title: item.short_title,
-        series: item.series,
-        series_title: item.series_title,
-        publisher: item.publisher,
-        place: item.place,
-        notes: item.notes,
-        tags: item.tags?.join(', '),
-        related: item.related,
-        // Array of storage-relative paths; picked with FileSourceSelector.
-        file_attachments: item.file_attachments || [],
-        extra: item.extra ? JSON.stringify(item.extra, null, 2) : '',
-        dataset: item.dataset || '',
-      });
-    }
+    if (!item) return;
+    form.setFieldsValue({
+      item_type: item.item_type,
+      title: item.title,
+      authors: item.authors,
+      abstract_note: item.abstract_note,
+      publication: item.publication,
+      date: item.date ? dayjs(item.date) : null,
+      volume: item.volume,
+      issue: item.issue,
+      pages: item.pages,
+      doi: item.doi,
+      url: item.url,
+      isbn: item.isbn,
+      issn: item.issn,
+      archive: item.archive,
+      archive_location: item.archive_location,
+      library_catalog: item.library_catalog,
+      call_number: item.call_number,
+      language: item.language,
+      short_title: item.short_title,
+      series: item.series,
+      series_title: item.series_title,
+      publisher: item.publisher,
+      place: item.place,
+      notes: item.notes,
+      // Select mode="tags" expects an array (a comma-joined string used to
+      // be passed here, which broke saving tags).
+      tags: item.tags || [],
+      related: item.related,
+      // Array of storage-relative paths; picked with FileSourceSelector.
+      file_attachments: item.file_attachments || [],
+      extra: item.extra ? JSON.stringify(item.extra, null, 2) : '',
+      dataset: item.dataset || '',
+    });
   }, [item, form]);
 
   const handleFinish = (values) => {
-    // Convert dayjs back to string; file_attachments comes from the file
-    // picker as an array of storage-relative paths.
+    // Normalize values shared by the edit and upload paths:
+    // - DatePicker -> "YYYY-MM-DD"
+    // - tags -> string[]
+    // - volume/issue -> strings (the DB columns are VARCHAR)
+    // - extra -> object (stored in FileMetadata.extdata)
+    const tags = Array.isArray(values.tags)
+      ? values.tags.map((tag) => String(tag).trim()).filter(Boolean)
+      : String(values.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean);
     const formattedValues = {
       ...values,
       date: values.date ? values.date.format('YYYY-MM-DD') : null,
+      volume: values.volume === undefined || values.volume === null ? null : String(values.volume),
+      issue: values.issue === undefined || values.issue === null ? null : String(values.issue),
+      tags,
       file_attachments: values.file_attachments || [],
-      extra: values.extra ? JSON.parse(values.extra) : {},
+      extra: values.extra && String(values.extra).trim() ? JSON.parse(values.extra) : {},
     };
     onSubmit(formattedValues);
   };
 
+  const validateJson = (_, value) => {
+    if (!value || !String(value).trim()) return Promise.resolve();
+    try {
+      JSON.parse(value);
+      return Promise.resolve();
+    } catch (e) {
+      return Promise.reject(new Error(t("invalid_json") + ": " + e.message));
+    }
+  };
+
+  // Query OpenLibrary with the current title and fill only fields the user
+  // has not filled by hand, so a lookup never clobbers deliberate edits.
+  const handleOpenLibrarySearch = async () => {
+    const q = (form.getFieldValue('title') || '').trim();
+    if (!q) {
+      message.warning(t("please_enter_title_first"));
+      return;
+    }
+    setOlLoading(true);
+    try {
+      const resp = await apiClient.searchOpenLibrary(q, 10);
+      if (resp?.success) {
+        setOlResults(resp.results || []);
+        setShowOlModal(true);
+        if (!(resp.results || []).length) {
+          message.info(t("openlibrary_no_results"));
+        }
+      } else {
+        message.error(resp?.message || t("openlibrary_search_failed"));
+      }
+    } catch (e) {
+      message.error(t("openlibrary_search_failed") + ": " + e);
+    } finally {
+      setOlLoading(false);
+    }
+  };
+
+  const applyOpenLibraryResult = (rec) => {
+    const current = form.getFieldsValue();
+    const values = {};
+    const fillIfEmpty = (key, value) => {
+      if (value === undefined || value === null || value === '') return;
+      if (!current[key]) values[key] = value;
+    };
+    fillIfEmpty('title', [rec.title, rec.subtitle].filter(Boolean).join(': '));
+    if (!current.authors?.length && rec.authors?.length) values.authors = rec.authors;
+    fillIfEmpty('publisher', (rec.publishers || [])[0]);
+    fillIfEmpty('place', (rec.publish_places || [])[0]);
+    if (!current.date && rec.year) values.date = dayjs(`${rec.year}-01-01`);
+    fillIfEmpty('isbn', rec.isbn13 || rec.isbn);
+    fillIfEmpty('url', rec.ol_url);
+    fillIfEmpty('language', OL_LANGUAGE_MAP[rec.language] || rec.language);
+    form.setFieldsValue(values);
+    setShowOlModal(false);
+    message.success(t("openlibrary_record_filled"));
+  };
+
   return (
+    <>
     <Form
       form={form}
       layout="vertical"
       onFinish={handleFinish}
-      style={{ maxHeight: '70vh', overflowY: 'auto' }}
+      style={{ maxHeight, overflowY: 'auto' }}
     >
+      {topContent}
       <Form.Item
         name="title"
         label={t("title")}
         rules={[{ required: true, message: t("Please enter a title") }]}
+        extra={
+          <Space size="small" wrap>
+            <Button
+              size="small"
+              icon={<SearchOutlined />}
+              loading={olLoading}
+              onClick={handleOpenLibrarySearch}
+            >
+              {t("openlibrary_search")}
+            </Button>
+            <span>{t("openlibrary_search_hint")}</span>
+          </Space>
+        }
       >
         <Input placeholder={t("e_g_the_art_of_computer_programming")} />
       </Form.Item>
@@ -80,6 +204,8 @@ export default function BibItemEditForm({ item, onSubmit, onCancel, onDelete }) 
       <Form.Item
         name="authors"
         label={t("author")}
+        rules={requireAuthors ? [{ required: true, message: t("please_enter_authors") }] : undefined}
+        extra={authorsExtra}
       >
         <AuthorsSelect placeholder={t("authors")} />
       </Form.Item>
@@ -275,29 +401,32 @@ export default function BibItemEditForm({ item, onSubmit, onCancel, onDelete }) 
         <TextArea rows={2} placeholder={t("Enter related items...")} />
       </Form.Item>
 
-      <Form.Item
-        name="file_attachments"
-        label={t("file_attachments")}
-      >
-        <FileSourceSelector multiple />
-      </Form.Item>
+      {showFileAttachments && (
+        <Form.Item
+          name="file_attachments"
+          label={t("file_attachments")}
+        >
+          <FileSourceSelector multiple />
+        </Form.Item>
+      )}
 
       <Form.Item
         name="extra"
         label={t("extra")}
+        rules={[{ validator: validateJson }]}
       >
         <TextArea rows={3} placeholder={t("Enter extra data as JSON...")} />
       </Form.Item>
 
       <Form.Item>
         <Space>
-          <Button type="primary" htmlType="submit">
-            {t("save")}
+          <Button type="primary" htmlType="submit" loading={submitLoading}>
+            {submitText || t("save")}
           </Button>
           <Button onClick={onCancel}>
             {t("cancel")}
           </Button>
-          {item && (
+          {item && onDelete && (
             <Popconfirm
               title={t("Are you sure you want to delete this item?")}
               onConfirm={() => onDelete(item.id)}
@@ -312,5 +441,66 @@ export default function BibItemEditForm({ item, onSubmit, onCancel, onDelete }) 
         </Space>
       </Form.Item>
     </Form>
+
+    {/* OpenLibrary result picker, shared by the edit and upload dialogs */}
+    <Modal
+      title={t("openlibrary_pick_record")}
+      open={showOlModal}
+      onCancel={() => setShowOlModal(false)}
+      footer={null}
+      width={720}
+    >
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+        {t("openlibrary_pick_hint")}
+      </Typography.Paragraph>
+      <List
+        dataSource={olResults}
+        style={{ maxHeight: "60vh", overflowY: "auto" }}
+        locale={{ emptyText: t("openlibrary_no_results") }}
+        renderItem={(rec) => (
+          <List.Item
+            key={rec.ol_url || rec.title}
+            style={{ cursor: "pointer" }}
+            onClick={() => applyOpenLibraryResult(rec)}
+            actions={[
+              <Button
+                key="fill"
+                type="link"
+                size="small"
+                onClick={() => applyOpenLibraryResult(rec)}
+              >
+                {t("openlibrary_fill_fields")}
+              </Button>,
+            ]}
+          >
+            <List.Item.Meta
+              avatar={
+                rec.cover_url ? (
+                  <Avatar src={rec.cover_url} shape="square" alt="" />
+                ) : (
+                  <FilePdfOutlined style={{ fontSize: 24 }} />
+                )
+              }
+              title={
+                <span>
+                  {rec.title}
+                  {rec.subtitle ? `: ${rec.subtitle}` : ""}
+                  {rec.year ? <Tag style={{ marginLeft: 8 }}>{rec.year}</Tag> : null}
+                </span>
+              }
+              description={
+                <span>
+                  {(rec.authors || []).join(" · ")}
+                  {(rec.publishers || []).length ? ` — ${(rec.publishers || [])[0]}` : ""}
+                  {rec.isbn13 || rec.isbn ? ` · ISBN ${rec.isbn13 || rec.isbn}` : ""}
+                  {rec.pages ? ` · ${rec.pages} ${t("pages")}` : ""}
+                </span>
+              }
+            />
+          </List.Item>
+        )}
+      />
+    </Modal>
+    </>
   );
 }
